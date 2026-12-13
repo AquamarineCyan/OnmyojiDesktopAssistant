@@ -1,7 +1,7 @@
 import contextlib
 import time
 from enum import Enum
-from typing import Literal
+from typing import ClassVar, Literal
 
 from ..utils.adapter import KeyBoard, Mouse
 from ..utils.decorator import log_function_call
@@ -29,6 +29,22 @@ class LiaoTuPoFullException(CustomException):
     def __init__(self, *args):
         super().__init__(*args)
         logger.ui_warn("异常捕获：寮突破已满")
+
+
+class ContinuousFailureException(CustomException):
+    """连续失败次数过多"""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        logger.ui_warn("异常捕获：连续失败次数过多")
+
+
+class ClickTupoFailedException(CustomException):
+    """未点到结界"""
+
+    def __init__(self, *args):
+        super().__init__(*args)
+        logger.ui_warn("异常捕获：未点到结界")
 
 
 class JieJieTuPo(BasePackage):
@@ -140,7 +156,7 @@ class JieJieTuPo(BasePackage):
                 return
 
         # 三次都没有点到结界
-        raise Exception("未点到结界")
+        raise ClickTupoFailedException("未点到结界")
 
     def fighting_proactive_failure_once(self) -> None:
         """主动失败一次"""
@@ -160,12 +176,13 @@ class JieJieTuPoGeRen(JieJieTuPo):
     """
 
     scene_name = "个人突破"
-    tupo_geren_x = {
+    failure_max: int = 3  # 连续失败上限，达到后退出任务
+    tupo_geren_x: ClassVar[dict[int, int]] = {
         1: 215,
         2: 515,
         3: 815,
     }
-    tupo_geren_y = {
+    tupo_geren_y: ClassVar[dict[int, int]] = {
         1: 140,
         2: 260,
         3: 380,
@@ -190,6 +207,7 @@ class JieJieTuPoGeRen(JieJieTuPo):
         super().__init__(n)
         self.list_xunzhang: list | None = None  # 勋章列表
         self.tupo_victory: int | None = None  # 攻破次数
+        self.count_failure: int = 0  # 连续失败次数
         self.time_refresh: int = 0  # 记录刷新时间
         self.flag_refresh_rule: int = flag_refresh_rule
         self.flag_current_level: int = flag_current_level
@@ -304,11 +322,24 @@ class JieJieTuPoGeRen(JieJieTuPo):
                 if i == 1:
                     print_str += str(alist[i])
                 else:
-                    print_str = f"{print_str},{str(alist[i])}"
+                    print_str = f"{print_str},{alist[i]}"
             print_str += "]"
             logger.ui(print_str)
 
         return alist
+
+    def record_failure(self) -> None:
+        """记录一次失败，连续失败达到上限时退出任务"""
+        self.count_failure += 1
+        logger.ui_warn(f"失败次数: {self.count_failure}次，连续失败{self.failure_max}次将退出任务")
+        if self.count_failure >= self.failure_max:
+            raise ContinuousFailureException
+
+    def record_victory(self) -> None:
+        """成功一次，清除连续失败计数"""
+        if self.count_failure:
+            logger.info(f"连续失败计数清零（{self.count_failure}）")
+        self.count_failure = 0
 
     def fighting(self) -> None:
         """战斗"""
@@ -339,9 +370,11 @@ class JieJieTuPoGeRen(JieJieTuPo):
 
                 if self.check_finish():
                     flag_victory = True
+                    self.record_victory()
                     self.done()
                 else:
                     flag_victory = False
+                    self.record_failure()
 
                 sleep()
                 finish_random_left_right()
@@ -571,14 +604,16 @@ class JieJieTuPoGeRen(JieJieTuPo):
                     if bool(event_thread):
                         raise GUIStopException
 
-                    # TODO 失败超过一定次数视为打不过
+                    # 失败超过一定次数视为打不过
                     if self.check_finish():
+                        self.record_victory()
                         self.done()
                         self.tupo_victory += 1
                         sleep()
                         finish_random_left_right()
                         break
                     else:
+                        self.record_failure()
                         self.check_click(self.IMAGE_FIGHT_AGAIN)
                         sleep(2)
                         self.confirm()
@@ -645,11 +680,11 @@ class JieJieTuPoYinYangLiao(JieJieTuPo):
     """
 
     scene_name = "阴阳寮突破"
-    tupo_yinyangliao_x = {
+    tupo_yinyangliao_x: ClassVar[dict[int, int]] = {
         1: 460,
         2: 760,
     }
-    tupo_yinyangliao_y = {
+    tupo_yinyangliao_y: ClassVar[dict[int, int]] = {
         1: 140,
         2: 260,
         3: 380,
