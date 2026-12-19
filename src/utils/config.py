@@ -4,7 +4,7 @@ from enum import StrEnum
 import yaml
 from pydantic import BaseModel, field_validator
 
-from .application import LIB_NVIDIA_DIR_PATH, RESOURCE_DIR_PATH, RESOURCE_JA_DIR_PATH, USER_DATA_DIR_PATH
+from .application import GPU_MODE, RESOURCE_DIR_PATH, RESOURCE_JA_DIR_PATH, USER_DATA_DIR_PATH
 from .log import logger
 from .log_color import DEFAULT_LOG_COLORS, LogColorLevel, normalize_color
 from .theme import AppTheme
@@ -277,12 +277,11 @@ class Config:
         self.data_error: int = 0
         self.resource_dir = RESOURCE_DIR_PATH
         self.runtime = RuntimeState()
-        self._is_gpu: bool = self._detect_gpu_mode()  # GPU 模式
         self._init()
 
     @property
     def is_gpu(self) -> bool:
-        return self._is_gpu
+        return GPU_MODE
 
     def _init(self):
         """初始化"""
@@ -330,14 +329,6 @@ class Config:
             logger.ui_error("file config.yaml save failed.")
             return False
         return True
-
-    @staticmethod
-    def _detect_gpu_mode() -> bool:
-        """检查是否为 GPU 版本。
-
-        GPU 版本打包后会包含 lib/nvidia 目录，通过检查该目录是否存在来判断。
-        """
-        return LIB_NVIDIA_DIR_PATH.is_dir()
 
     def show_log(self):
         _dump = yaml.dump(self.user.model_dump(mode="json"), allow_unicode=True, sort_keys=False)

@@ -65,6 +65,9 @@ LIB_DIR_PATH: Path = APP_PATH / "lib"
 LIB_NVIDIA_DIR_PATH: Path = LIB_DIR_PATH / "nvidia"
 """GPU 运行库（nvidia）文件夹路径"""
 
+GPU_MODE: bool = LIB_NVIDIA_DIR_PATH.is_dir()
+"""是否为 GPU 版本"""
+
 LIB_BACKUP_DIR_PATH: Path = APP_PATH / "lib_backup"
 """更新重启时旧运行库的备份文件夹路径"""
 
