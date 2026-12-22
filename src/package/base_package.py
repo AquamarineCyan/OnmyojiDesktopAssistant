@@ -9,6 +9,7 @@ from ..utils.decorator import log_function_call, run_in_thread
 from ..utils.event import event_thread
 from ..utils.exception import CustomException, GUIStopException
 from ..utils.function import finish_random_left_right, prevent_sleep, sleep
+from ..utils.humanize import click_tracker, humanize_scheduler, jitter_interval_ms
 from ..utils.image import AssetImage, RuleImage
 from ..utils.log import logger
 from ..utils.ocr_engine import RuleOcr
@@ -45,6 +46,8 @@ class BasePackage:
 
         self.global_assets = GlobalResource()
         """通用资源"""
+        humanize_scheduler.reset_session()
+        click_tracker.reset()
         self.load_asset_list()
         try:
             self.load_asset()
@@ -95,8 +98,13 @@ class BasePackage:
             logger.info(item)
 
     def sleep_interval(self):
-        """按设置项「截图时间间隔」等待（秒）"""
-        time.sleep(config.user.screenshot_interval / 1000.0)
+        """按设置项「截图时间间隔」等待（秒），并执行拟人化抖动与走神/休息调度"""
+        h = getattr(config.user, "humanize", None)
+        if h and h.enabled:
+            humanize_scheduler.tick(self.resource_path, h, drift_callback=Mouse.micro_drift)
+            time.sleep(jitter_interval_ms(config.user.screenshot_interval))
+        else:
+            time.sleep(config.user.screenshot_interval / 1000.0)
 
     @log_function_call
     def check_title(self):
