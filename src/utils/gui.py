@@ -409,11 +409,11 @@ class MainWindow(CustomWindow):
                 set_stack(StackedWidgetIndex.YUHUN)
                 basic_group.set_number_spinbox_value(30)
                 card = advanced_stack.yuhun_card
+                card.mode_team_button.setEnabled(True)
+                card.mode_single_button.setEnabled(True)
                 card.mode_team_button.setChecked(True)
-                # 只有组队，最多2人
-                card.mode_team_button.setEnabled(False)
-                card.mode_single_button.setEnabled(False)
                 card.driver_no_button.setChecked(True)
+                # 组队最多2人
                 card.passengers_2_button.setChecked(True)
                 card.passengers_2_button.setEnabled(False)
                 card.passengers_3_button.setEnabled(False)
@@ -538,9 +538,12 @@ class MainWindow(CustomWindow):
 
             case GameFunction.YONGSHENGZHIHAI:
                 card = advanced_stack.yuhun_card
+                temp_pop = card.temporary_popup_checkbox.isChecked()
                 if card.mode_group.checkedButton() == card.mode_team_button:
                     driver = card.driver_group.checkedButton() == card.driver_yes_button
                     YongShengZhiHaiTeam(n=selected_number, flag_driver=driver).task_start()
+                else:
+                    YongShengZhiHaiSingle(n=selected_number, temp_pop=temp_pop).task_start()
 
             case GameFunction.YEYUANHUO:
                 YeYuanHuo(n=selected_number).task_start()
