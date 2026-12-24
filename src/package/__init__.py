@@ -16,7 +16,7 @@ from .xiajiananyu import XiaJianAnYu
 from .xuanshangfengyin import XuanShangFengYin
 from .yeyuanhuo import YeYuanHuo
 from .yingjieshilian import YingJieShiLianExp, YingJieShiLianSkill
-from .yongshengzhihai import YongShengZhiHai, YongShengZhiHaiTeam
+from .yongshengzhihai import YongShengZhiHai, YongShengZhiHaiSingle, YongShengZhiHaiTeam
 from .yuhun import YuHun, YuHunSingle, YuHunTeam
 from .yuling import YuLing
 from .zhaohuan import ZhaoHuan
@@ -43,6 +43,7 @@ __all__ = [
     "YingJieShiLianExp",
     "YingJieShiLianSkill",
     "YongShengZhiHai",
+    "YongShengZhiHaiSingle",
     "YongShengZhiHaiTeam",
     "YuHun",
     "YuHunSingle",
@@ -78,6 +79,7 @@ def get_package_resource_list():
         YingJieShiLianExp,
         YingJieShiLianSkill,
         YongShengZhiHai,
+        YongShengZhiHaiSingle,
         YongShengZhiHaiTeam,
         YuHun,
         YuHunSingle,
