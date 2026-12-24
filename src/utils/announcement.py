@@ -19,7 +19,7 @@ def _fetch_remote() -> list[dict] | None:
             # 主站超时 3 秒，镜像站 2 秒
             timeout = 3 if i == 0 else 2
             logger.info(f"正在尝试获取公告: {url} (超时 {timeout}s)")
-            response = httpx.get(url, headers=Connect.headers, timeout=timeout)
+            response = httpx.get(url, headers=Connect.headers, timeout=timeout, follow_redirects=True)
             if response.status_code != 200:
                 logger.warning(f"获取公告失败 [{url}]: HTTP {response.status_code}")
                 continue

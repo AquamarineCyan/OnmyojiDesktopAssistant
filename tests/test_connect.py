@@ -28,7 +28,7 @@ def test_api_url():
 @pytest.mark.parametrize("url", MIRROR_URLS)
 def test_mirror_url(url):
     try:
-        r = httpx.get(url, headers=headers, timeout=10)
+        r = httpx.get(url, headers=headers, timeout=10, follow_redirects=True)
     except httpx.RequestError as e:
         pytest.fail(f"Mirror site {url} request failed: {e}")
 

@@ -669,7 +669,7 @@ class Update:
         delay_dict = {}
         for url in Connect.mirror_station:
             try:
-                r = httpx.get(url, headers=Connect.headers)
+                r = httpx.get(url, headers=Connect.headers, follow_redirects=True)
                 delay_ms = round(r.elapsed.total_seconds() * 1000, 2)
                 delay_dict[url] = delay_ms
                 logger.ui(f"站点：{url}\n延迟: {delay_ms} 毫秒")
