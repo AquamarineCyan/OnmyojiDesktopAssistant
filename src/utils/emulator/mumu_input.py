@@ -50,14 +50,10 @@ def phys(handle: MumuHandle, x: float, y: float) -> tuple[int, int]:
 
 
 def build_trace(x1: int, y1: int, x2: int, y2: int, n: int = 20) -> list[tuple[int, int]]:
-    n = max(2, int(n))
-    pts: list[tuple[int, int]] = []
-    for i in range(n):
-        t = i / (n - 1)
-        px = x1 + (x2 - x1) * t + random.uniform(-3, 3)
-        py = y1 + (y2 - y1) * t + random.uniform(-3, 3)
-        pts.append((int(px), int(py)))
-    pts[0] = (int(x1), int(y1))
+    from ..humanize import generate_bezier_trace
+
+    trace, _ = generate_bezier_trace(x1, y1, x2, y2)
+    pts = [(int(x1), int(y1))] + [(px, py) for px, py, _ in trace]
     pts[-1] = (int(x2), int(y2))
     return pts
 

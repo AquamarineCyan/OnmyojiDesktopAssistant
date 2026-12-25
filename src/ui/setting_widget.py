@@ -638,6 +638,144 @@ class SettingScreenshotIntervalCard(AppCard):
             config.update("screenshot_interval", interval)
 
 
+class SettingHumanizeCard(CustomExpandGroupSettingCard):
+    """设置项-拟人化与防风控"""
+
+    def __init__(self, parent=None):
+        super().__init__(
+            FluentIcon.FINGERPRINT,
+            "拟人化与防风控",
+            "前台/后台贝塞尔轨迹、按压停顿、定时随机走神与长时自动休息",
+            parent,
+        )
+
+        cfg = config.user.humanize
+
+        self.enabled_switch = SwitchButton()
+        self.enabled_switch.setOnText("")
+        self.enabled_switch.setOffText("")
+        self.enabled_switch.setChecked(cfg.enabled)
+        self.enabled_switch.checkedChanged.connect(lambda v: config.update("humanize.enabled", bool(v)))
+
+        self.bezier_switch = SwitchButton()
+        self.bezier_switch.setOnText("")
+        self.bezier_switch.setOffText("")
+        self.bezier_switch.setChecked(cfg.bezier_trajectory)
+        self.bezier_switch.checkedChanged.connect(lambda v: config.update("humanize.bezier_trajectory", bool(v)))
+
+        self.zoushen_switch = SwitchButton()
+        self.zoushen_switch.setOnText("")
+        self.zoushen_switch.setOffText("")
+        self.zoushen_switch.setChecked(cfg.zoushen_enabled)
+        self.zoushen_switch.checkedChanged.connect(lambda v: config.update("humanize.zoushen_enabled", bool(v)))
+
+        self.zoushen_trigger_min = CustomCompactSpinBox()
+        self.zoushen_trigger_min.setRange(15, 3600)
+        self.zoushen_trigger_min.setValue(cfg.zoushen_trigger_min)
+        self.zoushen_trigger_min.valueChanged.connect(
+            lambda v: config.update("humanize.zoushen_trigger_min", int(v))
+        )
+
+        self.zoushen_trigger_max = CustomCompactSpinBox()
+        self.zoushen_trigger_max.setRange(15, 3600)
+        self.zoushen_trigger_max.setValue(cfg.zoushen_trigger_max)
+        self.zoushen_trigger_max.valueChanged.connect(
+            lambda v: config.update("humanize.zoushen_trigger_max", int(v))
+        )
+
+        zoushen_trigger_widget = QWidget()
+        zoushen_trigger_layout = QHBoxLayout(zoushen_trigger_widget)
+        zoushen_trigger_layout.setContentsMargins(0, 0, 0, 0)
+        zoushen_trigger_layout.addWidget(self.zoushen_trigger_min)
+        zoushen_trigger_layout.addWidget(BodyLabel("~"))
+        zoushen_trigger_layout.addWidget(self.zoushen_trigger_max)
+
+        self.zoushen_dur_min = CustomCompactSpinBox()
+        self.zoushen_dur_min.setRange(1, 300)
+        self.zoushen_dur_min.setValue(cfg.zoushen_duration_min)
+        self.zoushen_dur_min.valueChanged.connect(lambda v: config.update("humanize.zoushen_duration_min", int(v)))
+
+        self.zoushen_dur_max = CustomCompactSpinBox()
+        self.zoushen_dur_max.setRange(1, 300)
+        self.zoushen_dur_max.setValue(cfg.zoushen_duration_max)
+        self.zoushen_dur_max.valueChanged.connect(lambda v: config.update("humanize.zoushen_duration_max", int(v)))
+
+        zoushen_dur_widget = QWidget()
+        zoushen_dur_layout = QHBoxLayout(zoushen_dur_widget)
+        zoushen_dur_layout.setContentsMargins(0, 0, 0, 0)
+        zoushen_dur_layout.addWidget(self.zoushen_dur_min)
+        zoushen_dur_layout.addWidget(BodyLabel("~"))
+        zoushen_dur_layout.addWidget(self.zoushen_dur_max)
+
+        self.auto_rest_switch = SwitchButton()
+        self.auto_rest_switch.setOnText("")
+        self.auto_rest_switch.setOffText("")
+        self.auto_rest_switch.setChecked(cfg.auto_rest_enabled)
+        self.auto_rest_switch.checkedChanged.connect(lambda v: config.update("humanize.auto_rest_enabled", bool(v)))
+
+        self.rest_work_min = CustomCompactSpinBox()
+        self.rest_work_min.setRange(10, 240)
+        self.rest_work_min.setValue(cfg.auto_rest_work_min)
+        self.rest_work_min.valueChanged.connect(lambda v: config.update("humanize.auto_rest_work_min", int(v)))
+
+        self.rest_work_max = CustomCompactSpinBox()
+        self.rest_work_max.setRange(10, 240)
+        self.rest_work_max.setValue(cfg.auto_rest_work_max)
+        self.rest_work_max.valueChanged.connect(lambda v: config.update("humanize.auto_rest_work_max", int(v)))
+
+        rest_work_widget = QWidget()
+        rest_work_layout = QHBoxLayout(rest_work_widget)
+        rest_work_layout.setContentsMargins(0, 0, 0, 0)
+        rest_work_layout.addWidget(self.rest_work_min)
+        rest_work_layout.addWidget(BodyLabel("~"))
+        rest_work_layout.addWidget(self.rest_work_max)
+
+        self.viewLayout.setContentsMargins(0, 0, 0, 0)
+        self.viewLayout.setSpacing(0)
+        self.addGroup(
+            FluentIcon.FINGERPRINT,
+            "启用拟人化总开关",
+            "关闭后恢复原始极速点击与固定间隔",
+            self.enabled_switch,
+        )
+        self.addGroup(
+            FluentIcon.MOVE,
+            "拟人鼠标轨迹与按压停顿",
+            "Fitts 变速 + 贝塞尔微弧 + 过冲回拉 + 按压保持（前台/PC后台均生效）",
+            self.bezier_switch,
+        )
+        self.addGroup(
+            FluentIcon.PAUSE,
+            "定时随机走神",
+            "定期随机暂停数秒（百鬼/斗技/道馆自动跳过）",
+            self.zoushen_switch,
+        )
+        self.addGroup(
+            FluentIcon.HISTORY,
+            "走神触发间隔（秒）",
+            "在此区间内随机抽取下次走神时间",
+            zoushen_trigger_widget,
+        )
+        self.addGroup(
+            FluentIcon.IOT,
+            "走神暂停时长（秒）",
+            "每次走神随机暂停的秒数区间",
+            zoushen_dur_widget,
+        )
+        self.addGroup(
+            FluentIcon.CAFE,
+            "长时自动休息",
+            "连续挂机较久后自动暂停数分钟（默认 2~4 分钟）",
+            self.auto_rest_switch,
+        )
+        self.addGroup(
+            FluentIcon.CALENDAR,
+            "自动休息周期（分钟）",
+            "连续运行达到该区间后触发一次长休息",
+            rest_work_widget,
+        )
+
+
 class SettingRememberForceZoomCard(AppCard):
     """设置项-强制缩放不再提醒"""
 
@@ -1190,6 +1328,7 @@ class SettingWidget(QWidget):
         self.remember_force_zoom_card = SettingRememberForceZoomCard()
         self.force_zoom_accepted_card = SettingForceZoomAcceptedCard()
         self.interaction_mode_card = SettingInteractionModeCard()
+        self.humanize_card = SettingHumanizeCard()
 
         # 性能设置
         self.performance_setting_label = SubtitleLabel("性能设置")
@@ -1239,6 +1378,7 @@ class SettingWidget(QWidget):
         self._layout.addWidget(self.remember_force_zoom_card)
         self._layout.addWidget(self.force_zoom_accepted_card)
         self._layout.addWidget(self.interaction_mode_card)
+        self._layout.addWidget(self.humanize_card)
         self._layout.addSpacing(24)
         self._layout.addWidget(self.performance_setting_label)
         self._layout.addWidget(self.screenshot_interval_card)
