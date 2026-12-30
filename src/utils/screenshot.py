@@ -12,6 +12,54 @@ from .config import InteractionMode, ScreenshotMethod, config
 from .log import logger
 from .window import GameWindow, window_manager
 
+_DPI_AWARENESS_UNAWARE = 0
+_warned_dpi_hwnds: set[int] = set()
+
+
+def get_window_dpi_scale(hwnd: int) -> float:
+    """当目标窗口为 DPI-unaware 且系统缩放 >100% 时，返回缩放倍率（如 1.5）；否则返回 1.0。"""
+    if not hwnd:
+        return 1.0
+    try:
+        ctx = windll.user32.GetWindowDpiAwarenessContext(hwnd)
+        if not ctx:
+            return 1.0
+        awareness = windll.user32.GetAwarenessFromDpiAwarenessContext(ctx)
+        if awareness != _DPI_AWARENESS_UNAWARE:
+            return 1.0
+        system_dpi = windll.user32.GetDpiForSystem()
+        if system_dpi > 96:
+            return float(system_dpi) / 96.0
+    except Exception:
+        pass
+    return 1.0
+
+
+def normalize_printwindow_dpi(bgr: np.ndarray, dpi_scale: float) -> tuple[np.ndarray, bool]:
+    """修正 DPI-unaware 窗口在 PrintWindow 下被缩到左上角（右下留黑边）的画面。
+
+    仅在确认右侧与底部边缘均为空黑区域时才裁剪并放大回原尺寸，避免误裁正常画面。
+    """
+    if bgr is None or dpi_scale <= 1.01:
+        return bgr, False
+    h, w = bgr.shape[:2]
+    valid_w = round(w / dpi_scale)
+    valid_h = round(h / dpi_scale)
+    margin = 2
+    if valid_w <= 0 or valid_h <= 0 or valid_w + margin >= w or valid_h + margin >= h:
+        return bgr, False
+
+    right_strip = bgr[:valid_h, valid_w + margin :]
+    bottom_strip = bgr[valid_h + margin :, :valid_w]
+    if right_strip.size == 0 or bottom_strip.size == 0:
+        return bgr, False
+    if float(right_strip.mean()) >= 5.0 or float(bottom_strip.mean()) >= 5.0:
+        return bgr, False
+
+    cropped = bgr[:valid_h, :valid_w]
+    resized = cv2.resize(cropped, (w, h), interpolation=cv2.INTER_CUBIC)
+    return np.ascontiguousarray(resized), True
+
 
 class ScreenShot:
     """屏幕截图"""
@@ -184,8 +232,24 @@ class ScreenShot:
                 client_rect[0] + client_rect[2],
                 client_rect[1] + client_rect[3],
             )
-            self._raw = (bmpstr, (bmpinfo["bmWidth"], bmpinfo["bmHeight"]), crop)
-            self._bgr = full[crop[1] : crop[3], crop[0] : crop[2], :3]
+            self._bgr = np.ascontiguousarray(full[crop[1] : crop[3], crop[0] : crop[2], :3])
+            dpi_scale = get_window_dpi_scale(self.hwnd)
+            if dpi_scale > 1.01:
+                fixed_bgr, did_fix = normalize_printwindow_dpi(self._bgr, dpi_scale)
+                if did_fix:
+                    self._bgr = fixed_bgr
+                    self._raw = None
+                else:
+                    self._raw = (bmpstr, (bmpinfo["bmWidth"], bmpinfo["bmHeight"]), crop)
+                if self.hwnd not in _warned_dpi_hwnds:
+                    _warned_dpi_hwnds.add(self.hwnd)
+                    logger.ui_warn(
+                        f"检测到游戏窗口未开启 DPI 感知（系统缩放 {round(dpi_scale * 100)}%），"
+                        "已尝试自动校正 PrintWindow 画面；若识别不稳定，请右键游戏属性→兼容性→"
+                        "更改高 DPI 设置→勾选「替代高 DPI 缩放行为」并选择「应用程序」"
+                    )
+            else:
+                self._raw = (bmpstr, (bmpinfo["bmWidth"], bmpinfo["bmHeight"]), crop)
         else:
             self._raw = (bmpstr, (bmpinfo["bmWidth"], bmpinfo["bmHeight"]), None)
             self._bgr = full[:, :, :3]
