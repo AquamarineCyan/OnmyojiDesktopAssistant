@@ -12,6 +12,7 @@ from .config import InteractionMode, config
 from .coordinate import get_scale, to_actual, to_reference
 from .event import event_thread, event_xuanshang
 from .exception import GUIStopException
+from .humanize import click_tracker, generate_bezier_trace, sample_hold_seconds
 from .log import logger
 from .point import Point
 from .window import STANDARD_CLIENT_HEIGHT, window_manager
@@ -77,19 +78,59 @@ class Mouse:
         win32api.PostMessage(hwnd, win32con.WM_MOUSEMOVE, 0, lParam)
 
     @staticmethod
-    def _win_left_click(hwnd, lParam):
+    def _use_humanize_trace() -> bool:
+        h = getattr(config.user, "humanize", None)
+        return bool(h and h.enabled and h.bezier_trajectory)
+
+    @staticmethod
+    def _win_left_click(hwnd, lParam, hold_s: float = 0.0, jitter_lparam: int | None = None):
         # 没法发送原始输入(WM_INPUT)
         # win32api.SendMessage(hwnd, win32con.WM_NCHITTEST, 0, lParam)
         # win32api.SendMessage(hwnd, win32con.WM_SETCURSOR, win32con.HTCLIENT, lParam) #未生效，不影响使用
         win32api.PostMessage(hwnd, win32con.WM_LBUTTONDOWN, win32con.MK_LBUTTON, lParam)
-        win32api.PostMessage(hwnd, win32con.WM_LBUTTONUP, 0, lParam)
+        if hold_s > 0:
+            time.sleep(hold_s)
+        up_lparam = jitter_lparam if jitter_lparam is not None else lParam
+        if jitter_lparam is not None and jitter_lparam != lParam:
+            win32api.PostMessage(hwnd, win32con.WM_MOUSEMOVE, win32con.MK_LBUTTON, up_lparam)
+        win32api.PostMessage(hwnd, win32con.WM_LBUTTONUP, 0, up_lparam)
         win32api.SendMessage(hwnd, win32con.WM_CAPTURECHANGED, 0, 0)
         # win32api.SendMessage(hwnd, win32con.WM_NCHITTEST, 0, lParam)
-        win32api.PostMessage(hwnd, win32con.WM_MOUSEMOVE, 0, lParam)
+        win32api.PostMessage(hwnd, win32con.WM_MOUSEMOVE, 0, up_lparam)
 
     @staticmethod
     def _win_scroll(hwnd, wheel_delta, lParam):
         win32api.PostMessage(hwnd, win32con.WM_MOUSEWHEEL, win32api.MAKELONG(0, wheel_delta), lParam)
+
+    @classmethod
+    def _move_front_humanized(cls, dst_x: int, dst_y: int) -> None:
+        start_x, start_y = pyautogui.position()
+        trace, hover_ms = generate_bezier_trace(start_x, start_y, dst_x, dst_y)
+        for px, py, delay in trace:
+            if bool(event_thread):
+                raise GUIStopException
+            pyautogui.moveTo(px, py, _pause=False)
+            if delay > 0:
+                time.sleep(delay)
+        if hover_ms > 0:
+            time.sleep(hover_ms / 1000.0)
+
+    @classmethod
+    def _deliver_backend_trace(cls, hwnd: int, start_point: Point, dst_point: Point) -> None:
+        trace, hover_ms = generate_bezier_trace(
+            start_point.client_x,
+            start_point.client_y,
+            dst_point.client_x,
+            dst_point.client_y,
+        )
+        for px, py, delay in trace:
+            if bool(event_thread):
+                raise GUIStopException
+            cls._win_move(hwnd, win32api.MAKELONG(px, py))
+            if delay > 0:
+                time.sleep(delay)
+        if hover_ms > 0:
+            time.sleep(hover_ms / 1000.0)
 
     @classmethod
     def _move_front(
@@ -104,7 +145,11 @@ class Mouse:
     ):
         try:
             if xOffset and yOffset:
-                pyautogui.move(xOffset, yOffset, duration, tween)
+                if cls._use_humanize_trace():
+                    sx, sy = pyautogui.position()
+                    cls._move_front_humanized(int(sx + xOffset), int(sy + yOffset))
+                else:
+                    pyautogui.move(xOffset, yOffset, duration, tween)
             else:
                 if dst_point is None:
                     startx, starty = pyautogui.position()
@@ -112,7 +157,10 @@ class Mouse:
                     y = int(y) if y else starty
                 else:
                     x, y = dst_point.to_screen()
-                pyautogui.moveTo(x, y, duration, tween)
+                if cls._use_humanize_trace():
+                    cls._move_front_humanized(int(x), int(y))
+                else:
+                    pyautogui.moveTo(x, y, duration, tween)
 
         except pyautogui.FailSafeException:
             logger.error("鼠标移动失败，请检查是否点击了屏幕左上角，请重启后使用")
@@ -148,6 +196,11 @@ class Mouse:
         if hwnd is None:
             return
         current_point = _back_click_point
+
+        if cls._use_humanize_trace():
+            cls._deliver_backend_trace(hwnd, current_point, dst_point)
+            _back_click_point = dst_point
+            return
 
         # 计算移动的步数
         steps = int(
@@ -210,7 +263,14 @@ class Mouse:
         # logger.info(f"click at ({x},{y})")
         # cls.send_mouse_event(0x6, x, y, 0)
         try:
-            pyautogui.click(x, y, duration=duration, tween=cls.random_tween())
+            if cls._use_humanize_trace():
+                cls._move_front_humanized(int(x), int(y))
+                hold_s = sample_hold_seconds()
+                pyautogui.mouseDown(x=int(x), y=int(y), _pause=False)
+                time.sleep(hold_s)
+                pyautogui.mouseUp(x=int(x), y=int(y), _pause=False)
+            else:
+                pyautogui.click(x, y, duration=duration, tween=cls.random_tween())
         except pyautogui.FailSafeException:
             logger.error(f"click error at ({x},{y})")
             logger.ui_error("安全错误，可能是您点击了屏幕左上角，请重启后使用")
@@ -234,6 +294,19 @@ class Mouse:
         if hwnd is None:
             return
         current_point = _back_click_point
+
+        if cls._use_humanize_trace():
+            cls._deliver_backend_trace(hwnd, current_point, dst_point)
+            dx_j = random.randint(-1, 1)
+            dy_j = random.randint(-1, 1)
+            lParam = win32api.MAKELONG(int(dst_point.client_x), int(dst_point.client_y))
+            jitter_lp = win32api.MAKELONG(
+                max(0, int(dst_point.client_x) + dx_j),
+                max(0, int(dst_point.client_y) + dy_j),
+            )
+            cls._win_left_click(hwnd, lParam, hold_s=sample_hold_seconds(60, 140), jitter_lparam=jitter_lp)
+            _back_click_point = dst_point
+            return
 
         # 计算移动的步数
         steps = int(
@@ -290,6 +363,9 @@ class Mouse:
             time.sleep(wait)
 
         if point is not None:
+            if getattr(config.user, "humanize", None) and config.user.humanize.enabled:
+                nx, ny = click_tracker.avoid_repeat(point.client_x, point.client_y)
+                point = Point(nx, ny)
             # 业务侧坐标是基准空间 → 实际客户区
             point = Point(*to_actual(point.client_x, point.client_y))
 
@@ -302,6 +378,23 @@ class Mouse:
 
     @classmethod
     def _drag_front(cls, x_offset: int | None = None, y_offset: int | None = None, duration: float = 0.5):
+        if cls._use_humanize_trace() and x_offset is not None and y_offset is not None:
+            sx, sy = pyautogui.position()
+            tx, ty = int(sx + x_offset), int(sy + y_offset)
+            trace, hover_ms = generate_bezier_trace(sx, sy, tx, ty)
+            pyautogui.mouseDown(x=sx, y=sy, _pause=False)
+            time.sleep(sample_hold_seconds(35, 75))
+            for px, py, delay in trace:
+                if bool(event_thread):
+                    pyautogui.mouseUp(_pause=False)
+                    raise GUIStopException
+                pyautogui.moveTo(px, py, _pause=False)
+                if delay > 0:
+                    time.sleep(delay)
+            if hover_ms > 0:
+                time.sleep(hover_ms / 1000.0)
+            pyautogui.mouseUp(x=tx, y=ty, _pause=False)
+            return
         pyautogui.dragRel(x_offset, y_offset, duration=duration, tween=cls.random_tween())
 
     @classmethod
@@ -419,6 +512,30 @@ class Mouse:
         lParam = win32api.MAKELONG(int(temp_point.client_x), int(temp_point.client_y))
         cls._win_scroll(hwnd, distance, lParam)
         return True
+
+    @classmethod
+    def micro_drift(cls) -> None:
+        """低频无害微漂移：仅前台模式在当前窗口内小幅晃动鼠标，不点击"""
+        if config.user.interaction_mode.mode != InteractionMode.FRONTEND:
+            return
+        cur = window_manager.current
+        if cur is None:
+            return
+        try:
+            sx, sy = pyautogui.position()
+            pt = Point.from_screen(sx, sy)
+            cw = getattr(cur, "client_width", 0) or 0
+            ch = getattr(cur, "client_height", 0) or 0
+            if cw <= 40 or ch <= 40:
+                return
+            if not (20 <= pt.client_x <= cw - 20 and 20 <= pt.client_y <= ch - 20):
+                return
+            tx = max(20, min(cw - 20, pt.client_x + random.randint(-18, 18)))
+            ty = max(20, min(ch - 20, pt.client_y + random.randint(-14, 14)))
+            screen_tx, screen_ty = Point(tx, ty).to_screen()
+            cls._move_front_humanized(screen_tx, screen_ty)
+        except Exception:
+            pass
 
     @classmethod
     def scroll(cls, steps: int) -> None:

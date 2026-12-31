@@ -12,6 +12,7 @@ from .config import config
 from .decorator import log_caller, log_function_call
 from .event import event_thread
 from .exception import GUIStopException
+from .humanize import human_delay
 from .log import logger
 from .point import Point, Rectangle
 
@@ -51,8 +52,6 @@ def random_num(minimum: float, maximum: float) -> float:
     返回:
         float: 随机值
     """
-    # 获取系统当前时间戳
-    random.seed(time.time_ns())
     return round((random.random() * (maximum - minimum) + minimum), 2)
 
 
@@ -88,7 +87,11 @@ def random_sleep(
     """
     if maximum is None:
         maximum = minimum + 1
-    _sleep_time = random_num(minimum, maximum)
+    h = getattr(config.user, "humanize", None)
+    if h and h.enabled:
+        _sleep_time = human_delay(minimum, maximum)
+    else:
+        _sleep_time = random_num(minimum, maximum)
     logger.info(f"sleep {_sleep_time} seconds from [{caller_name}]")
     time.sleep(_sleep_time)
 

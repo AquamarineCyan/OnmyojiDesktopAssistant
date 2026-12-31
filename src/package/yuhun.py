@@ -123,7 +123,7 @@ class YuHunTeam(YuHun):
             self.wait_finish()
             self.done()
             self.msg_title = False
-            sleep()
+            sleep(0.4, 0.8)
 
         if self.msg_title:
             self.title_error_msg()
@@ -182,7 +182,7 @@ class YuHunTeam(YuHun):
                     _flag_screenshot = False
                 Mouse.click()
                 _flag_first = False
-                sleep(0.6, 1)
+                sleep(0.35, 0.65)
 
             # 所有图像都未检测到，退出循环
             else:
@@ -216,9 +216,9 @@ class YuHunTeam(YuHun):
                     logger.ui_hint("组队界面准备中")
                     if self.flag_driver:
                         self.wait_passengers_on_position(self.flag_passengers)
-                        sleep(1.5)
+                        sleep(0.6, 1.0)
                         self.start()
-                    sleep()
+                    sleep(0.4, 0.8)
                     self.msg_title = False
 
                 case self.global_assets.IMAGE_ACCEPT_INVITATION.name:
@@ -273,6 +273,46 @@ class YuHunSingle(YuHun):
         if self.msg_title:
             self.title_error_msg()
             self.msg_title = False
+
+    @log_function_call
+    def handle_finish(self, flag_soul_overflow: bool) -> bool:
+        """处理结算界面，持续点击直到结算图标消失，避免重复计数"""
+        if flag_soul_overflow:
+            sleep(0.5, 0.9)
+        if self.check_click(self.global_assets.IMAGE_SOUL_OVERFLOW, timeout=0.4, duration=0.75):
+            logger.ui_warn("御魂上限")
+            flag_soul_overflow = True
+
+        finish_random_left_right()
+        sleep(0.4, 0.7)
+
+        finish_assets = [
+            self.global_assets.IMAGE_SOUL_OVERFLOW,
+            self.global_assets.IMAGE_FINISH,
+            self.IMAGE_FINISH_2000,
+        ]
+        if self.has_temp_pop:
+            finish_assets.insert(1, self.global_assets.IMAGE_TEMP_POP)
+
+        while True:
+            if bool(event_thread):
+                raise GUIStopException
+
+            result = check_image_once(finish_assets)
+            if result is None:
+                return flag_soul_overflow
+
+            logger.info(f"current scene: {result.name}")
+            if result.name == self.global_assets.IMAGE_TEMP_POP.name:
+                logger.ui("关闭临时弹窗")
+                finish_random_left_right()
+            elif result.name == self.global_assets.IMAGE_SOUL_OVERFLOW.name:
+                logger.ui_warn("御魂上限")
+                Mouse.click(result.center_point(), duration=0.75)
+                flag_soul_overflow = True
+            else:
+                finish_random_left_right()
+            sleep(0.4, 0.7)
 
     def run(self):
         self.msg_title: bool = True  # 标题消息
@@ -343,16 +383,10 @@ class YuHunSingle(YuHun):
                     else:
                         logger.ui("结束")
 
-                    if flag_soul_overflow:
-                        sleep(1)
-                    if self.check_click(self.global_assets.IMAGE_SOUL_OVERFLOW, timeout=2, duration=0.75):
-                        logger.ui_warn("御魂上限")
-                        flag_soul_overflow = True
-
-                    finish_random_left_right()
+                    flag_soul_overflow = self.handle_finish(flag_soul_overflow)
                     self.done()
                     self.msg_fighting = False
-                    sleep(3)  # 等待过场图
+                    sleep(0.4, 0.8)  # 等待过场图
 
                 case self.global_assets.IMAGE_SOUL_OVERFLOW.name:  # 正常情况下会在结束界面点击，这是备用方案
                     logger.ui_warn("御魂上限")

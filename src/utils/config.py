@@ -125,6 +125,37 @@ class InteractionModeConfig(BaseModel):
     backend: BackendConfig = BackendConfig()
 
 
+class HumanizeConfig(BaseModel):
+    """拟人化与防风控配置"""
+
+    enabled: bool = True
+    """拟人化总开关"""
+    bezier_trajectory: bool = True
+    """Fitts 变速 + 二次贝塞尔轨迹与按压停顿"""
+    zoushen_enabled: bool = True
+    """定时随机走神开关"""
+    zoushen_trigger_min: int = 120
+    """随机走神触发间隔下限（秒）"""
+    zoushen_trigger_max: int = 300
+    """随机走神触发间隔上限（秒）"""
+    zoushen_duration_min: int = 5
+    """随机走神持续时长下限（秒）"""
+    zoushen_duration_max: int = 18
+    """随机走神持续时长上限（秒）"""
+    auto_rest_enabled: bool = True
+    """长时运行自动休息开关"""
+    auto_rest_work_min: int = 45
+    """连续工作触发休息下限（分钟）"""
+    auto_rest_work_max: int = 60
+    """连续工作触发休息上限（分钟）"""
+    auto_rest_duration_min: int = 120
+    """自动休息时长下限（秒）"""
+    auto_rest_duration_max: int = 240
+    """自动休息时长上限（秒）"""
+    edge_inset_ratio: float = 0.12
+    """识别框四边内缩比例，避开边缘误触"""
+
+
 class LogColorConfig(BaseModel):
     """日志颜色配置"""
 
@@ -185,6 +216,8 @@ class DefaultConfig(BaseModel):
     """每周秘闻提醒"""
     package_miwen_completed_date: str = "1970-01-01"
     """每周秘闻最近一次完成或忽略的日期（YYYY-MM-DD）"""
+    humanize: dict = HumanizeConfig().model_dump()
+    """拟人化与防风控配置"""
 
 
 default_config = DefaultConfig()
@@ -241,6 +274,8 @@ class UserConfig(BaseModel):
     """每周秘闻最近一次完成或忽略的日期（YYYY-MM-DD）"""
     announcement_id: int = 19700101
     """已读公告的最新 id"""
+    humanize: HumanizeConfig = HumanizeConfig()
+    """拟人化与防风控配置"""
 
 
 class XuanShangFengYinState:

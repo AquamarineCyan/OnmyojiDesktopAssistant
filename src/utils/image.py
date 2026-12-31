@@ -14,6 +14,7 @@ from .config import config
 from .coordinate import get_scale, scale_region
 from .event import event_xuanshang
 from .function import check_user_file_exists, random_normal
+from .humanize import click_tracker, inset_rect
 from .log import logger
 from .point import Point
 from .screenshot import ScreenShot
@@ -271,9 +272,16 @@ class RuleImage:
 
         return True
 
-    def random_point(self) -> Point:  # TODO 移除，只使用中心坐标
-        """获取随机坐标"""
+    def random_point(self) -> Point:
+        """获取随机坐标（带边缘内缩与防同点连击保护）"""
         x1, y1, x2, y2 = self.match_result
+        h = getattr(config.user, "humanize", None)
+        if h and h.enabled:
+            bx1, by1, bx2, by2 = inset_rect(x1, y1, x2, y2, h.edge_inset_ratio)
+            x = random_normal(bx1, bx2)
+            y = random_normal(by1, by2)
+            x, y = click_tracker.avoid_repeat(x, y, bounds=(bx1, by1, bx2, by2))
+            return Point(x, y)
         x = random_normal(x1, x2)
         y = random_normal(y1, y2)
         return Point(x, y)
